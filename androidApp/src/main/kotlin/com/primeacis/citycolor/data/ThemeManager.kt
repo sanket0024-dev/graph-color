@@ -8,6 +8,7 @@ object ThemeManager {
     private const val PREFS_NAME = "citycolor_prefs"
     private const val KEY_THEME = "selected_theme"
     private const val KEY_SOUND_ENABLED = "sound_enabled"
+    private const val KEY_NUMBERS_ENABLED = "numbers_enabled"
     private lateinit var prefs: SharedPreferences
 
     fun init(context: Context) {
@@ -24,5 +25,12 @@ object ThemeManager {
 
     fun setSoundEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
+    }
+
+    /** Whether districts show their touch-order number in-game. On by default. */
+    fun getNumbersEnabled(): Boolean = prefs.getBoolean(KEY_NUMBERS_ENABLED, true)
+
+    fun setNumbersEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NUMBERS_ENABLED, enabled).apply()
     }
 }

@@ -38,6 +38,8 @@ fun SettingsScreen(
     onThemeSelected: (String) -> Unit,
     soundEnabled: Boolean,
     onSoundToggled: (Boolean) -> Unit,
+    numbersEnabled: Boolean,
+    onNumbersToggled: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val theme = LocalGameTheme.current
@@ -83,6 +85,14 @@ fun SettingsScreen(
             label = "Sound effects",
             checked = soundEnabled,
             onCheckedChange = onSoundToggled,
+            theme = theme
+        )
+
+        Spacer(Modifier.height(22.dp))
+        SettingToggleRow(
+            label = "Show move numbers",
+            checked = numbersEnabled,
+            onCheckedChange = onNumbersToggled,
             theme = theme
         )
 

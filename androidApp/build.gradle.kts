@@ -6,6 +6,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val adsEnabled = (project.findProperty("adsEnabled") as String?)?.toBoolean() ?: true
+
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) load(keystorePropertiesFile.inputStream())
@@ -19,10 +21,12 @@ android {
         applicationId = "com.primeacis.citycolor"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("boolean", "ADS_ENABLED", adsEnabled.toString())
     }
 
     signingConfigs {
@@ -63,6 +67,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true // AGP 8 turns BuildConfig OFF by default; UnityAdsManager reads DEBUG and ADS_ENABLED
     }
 
     sourceSets {

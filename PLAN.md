@@ -1,7 +1,7 @@
 # City Color — Launch Plan
 
 Source-of-truth checklist for building and shipping City Color to Google Play.
-Check items off as they're completed. Last updated: 2026-09-15 (fixed a real move-counting bug found via on-device testing).
+Check items off as they're completed. Last updated: 2026-11-02 (added a "find conflicts" button; versionCode/versionName bumped for the Play Console re-upload).
 
 - Repo: `~/Code/graph-color` (directory name and GitHub remote kept as-is — `git@github.com:sanket0024-dev/graph-color.git` — only the game's name/branding changed; no code exists yet so there was nothing to actually rename in-repo)
 - Package: `com.primeacis.citycolor` (follows the `com.primeacis.<game>` pattern used by pipe-rush/Nodeline Rush and knight-circuit; unlike pipe-rush's rename, this one happened before scaffold work started so the package id itself reflects the new name too, no leftover mismatch)
@@ -15,6 +15,12 @@ Check items off as they're completed. Last updated: 2026-09-15 (fixed a real mov
 **Content revision (2026-09-15), at user's request:** two changes after the first on-device build. (1) **All levels unlocked from the start** — the sequential lock/unlock system (§4 originally) was removed entirely, not just disabled; `Levels.isUnlocked()` and `HighScoreManager.hasCompleted()` are deleted, and the 🔒 UI in `LevelSelectScreen` is gone. (2) **Expanded from 18 to 50 levels**, adding a new **Expert** chapter beyond Hard: Easy 6 (5–10 districts), Medium 8 (11–18), Hard 18 (19–36), Expert 18 (37–54) — district count now runs in one continuous line from level 1 to level 50 (`regionCount = id + 4`) rather than resetting per chapter. Verified safe before committing to it: the generator handles up to 60 districts in well under a second per the extended `CityMapGeneratorTest` sweep, and all 50 levels pass both that JUnit suite and an independent Python re-validation (`simulate.py`) — every level from Medium onward lands at the Four-Color-Theorem-capped K=4, confirming district count (not color count) is what actually makes Expert brutal.
 
 **Bug fix (2026-09-15), found via on-device testing:** "moves" was counting every individual tap, so cycling one untouched district through 4-5 colors before settling on one counted as 4-5 moves instead of 1. Fixed the actual definition: a move is now counted once per switch of attention to a *different* district, not once per tap — repeatedly tapping the same district you haven't left yet (deciding on its color) is one move; tapping it again later, after touching a different district in between, is a new move. Fixed in `CityColorGameState.kt` (both `tapRegion` and `applyHint` route through a shared `recordTouch`), mirrored in `simulate.py`'s `GameState`, and covered by a new `CityColorGameStateTest.kt` (6 cases) plus an updated `simulate.py` fuzz check.
+
+**Feature (2026-09-24), at user's request — move numbers + undo:** every colored district now shows a number, and a new ↶ button undoes. Design decided in conversation before building. (1) **Numbering:** a district's number is its 1-based position in touch order (oldest -> newest by last touch), so the numbers are *always exactly 1..N with no gaps*. Touching an already-numbered district moves it to the end and everything after it shifts down — e.g. with 10 colored, recoloring the one numbered 1 makes it 10 and the old 2..10 become 1..9. This is deliberately *not* the same as the HUD "Moves" counter (which keeps counting up); the user chose renumbering over leaving gaps. Cycling one district several times in a row keeps a single number. (2) **Undo:** uncolors the highest-numbered district (the most recently touched), repeatedly, peeling colors off in reverse; it does *not* restore the district's previous color. Undo never changes the moves counter (moves spent stay spent, like knight-circuit's total-moves), so it can't be used to game "fewest moves"; after an undo the next tap on any district counts as a new move. Disabled once the level is won. (3) **Display:** number drawn at the district's centroid, text sized to the district (capped, and skipped when too small to read), black/white chosen by fill luminance; a Settings toggle "Show move numbers" (on by default) turns it off. (4) **Header layout:** with a third button the level title no longer fit centered, so the header is now back | title (truncates with ellipsis) | undo, reset, hint. Implemented in `CityColorGameState.kt` (`touchOrder`, `labels()`, `undo()`), mirrored in `simulate.py`, covered by 9 new cases in `CityColorGameStateTest.kt` (including the recolor-the-first-block scenario) plus new numbering/undo fuzz checks in `simulate.py`.
+
+**Feature (2026-11-02), at user's request — find-conflicts button.** With many districts colored it's hard to spot by eye which two adjacent ones clash, so a new 🔎 button in the game header highlights them: every currently-conflicting district blinks (alternating white fill + thick red border, 4 times over ~2s) and then returns to normal. If there's nothing to find, a "No conflicts" chip flashes next to the HUD stat chips instead. `CityColorGameState.conflictingRegions()` returns the set of colored districts sharing a color with an already-colored neighbor — uncolored districts are never included even if their neighbors clash with each other. The blink itself is a `LaunchedEffect` keyed on an incrementing trigger counter, so mashing the button mid-blink restarts cleanly rather than stacking animations. Disabled once the level is won (there are never conflicts on a won board — `conflictingRegions()` is empty by construction then, same as `checkWin()`). Mirrored in `simulate.py` (`GameState.conflicting_regions()`) with a dedicated `self_check_conflicting_regions()` function, since this isn't part of the per-level fuzz loop — it's a direct port of 6 new `CityColorGameStateTest.kt` cases onto one small synthetic graph, not something that needs checking against all 50 real levels.
+
+**Revision (2026-09-26) — Unity Ads wired up with real IDs, at user's request.** Supersedes the "ads inactive for v1" sequencing decision above *for the code*: `UnityAdsManager` now has the real Game ID `800380904` and placement `BP_Interstitial_Android` (the prefixed ID — this game does not have the classic `Interstitial_Android`, which was what the old placeholder guessed), the SDK is upgraded 4.12.5 -> 4.20.1, and every init/load/show event is logged (and Toasted in debug builds, so a failure says why). Following the updated `integrate-unity-ads` skill: **test mode is derived, not hand-flipped** (`TEST_MODE = BuildConfig.DEBUG` — debug/sideloaded builds get test ads, release builds get real ads), and a **build-time switch** exists: `adsEnabled` in `gradle.properties` (default `true`), override per build with `-PadsEnabled=false`, baked into `BuildConfig.ADS_ENABLED` (verified both ways by reading the generated `BuildConfig.java`). The switch only removes Unity's code paths — the SDK is still in the APK. **Not yet verified: that an ad actually loads and plays** — that needs a device; watch the `Ads:` toasts (`initialized` -> `ad loaded`), then tap Home on the win screen. **Consequences for §6/§7a if the next Play upload ships this build:** the merged manifest contains `AD_ID` (confirmed), so the Advertising ID declaration must be **Yes** (not the "No" written in §6), as must Ads declaration and Data safety, and `privacy-policy-citycolor.html` (currently the live "no ads" version) needs an Advertising section — but per the skill, don't push that until the ads build is actually being uploaded.
 
 ---
 
@@ -47,13 +53,15 @@ Check items off as they're completed. Last updated: 2026-09-15 (fixed a real mov
 
 ---
 
-## 3. Ads (Unity Ads) — ✅ done (pre-launch portion only)
+## 3. Ads (Unity Ads) — 🟡 wired up, not yet verified on a device
 
-Code is in but stays inactive for v1, matching the §-top sequencing decision. Going live is §7a.
+Originally in-but-inactive for v1; superseded by the 2026-09-26 revision at the top — the code now has real IDs. Still needs an on-device check that an ad loads and plays (see below).
 
 - [x] `ads/UnityAdsManager.kt` — interstitial format, same singleton pattern as knight-circuit, shown on win-overlay Home tap
 - [x] `UnityAdsManager.init(activity)` called in `MainActivity.onCreate`
-- [x] Placeholder Game ID (`REPLACE_WITH_CITYCOLOR_UNITY_GAME_ID`), `TEST_MODE = true`
+- [x] Real Game ID `800380904` and placement `BP_Interstitial_Android`; `TEST_MODE = BuildConfig.DEBUG` (was a placeholder ID with a hand-set `TEST_MODE = true`)
+- [x] Unity Ads SDK 4.12.5 -> 4.20.1; `adsEnabled` build switch + `buildConfig = true`; lifecycle logging/Toasts in debug builds
+- [ ] **Verify on a device** that `initialized` -> `ad loaded` toasts appear and an ad actually plays when tapping Home on the win screen (loading is not the same as showing). Deprecation warnings on the legacy show/load calls are expected and harmless for now.
 - [x] ProGuard: `-keep class com.unity3d.ads.** { *; }`
 - [x] Win overlay's Home button calls `UnityAdsManager.showInterstitial` before navigating home — checked this is actually wired (pipe-rush's first pass left it unconnected) by reading the call site directly in `GameScreen.kt`, not just assuming
 
@@ -76,7 +84,8 @@ This is where City Color's engineering differs most from pipe-rush/knight-circui
 - [x] Haptic feedback — fires on every tap (which includes the winning tap itself, so there's no separate "on win" trigger needed)
 - [x] Sound effects via `ToneGenerator` (`ui/SoundManager.kt`) — `playTap()`/`playWin()`, no bundled audio
 - [x] Hint system (`CityColorGameState.hint()`/`applyHint()`) — tries to *extend* the player's current colors first (so a hint never contradicts a district already placed correctly), only falls back to pointing at a from-scratch mismatch if the player's boxed themselves into an unextendable state; auto-applies like pipe-rush's hint, unlimited/free for v1
-- [x] Reset affordance — an in-round ↺ icon button next to the hint button, calls the same reset path as "Play Again." **No per-move undo** — wasn't built; given color-cycling always wraps back around, a player can always recover by continuing to tap, so undo was judged lower-value than a full reset, but this is a deliberate scope cut, not an oversight
+- [x] Find-conflicts button (🔎) — see the 2026-11-02 feature note at the top. Blinks every currently-clashing district 4 times; "No conflicts" chip if there's nothing to find
+- [x] Reset and undo affordances — an in-round ↺ button resets the whole board (same path as "Play Again"), and a ↶ button undoes (see the 2026-09-24 feature note at the top: uncolors the highest-numbered district each press). Earlier this line said per-move undo was a deliberate scope cut; that's superseded — undo was added at the user's request.
 - [x] **Real app icon** — replaced the knight-circuit placeholder with user-supplied artwork (originally `citycolor.jpeg` at repo root, 1024×1024; moved to `art/icon/citycolor.jpeg` — no sibling project keeps original source art in-repo, so this is a new small convention: keep pre-conversion art out of the source tree but still available for reuse, e.g. a future Play Store feature graphic), converted to PNG and installed as both `ic_launcher.png` and `ic_launcher_round.png` in `mipmap-xhdpi`. The source art already has its own rounded-square/background baked in (not a transparent adaptive-icon foreground layer), so it renders as-is rather than being masked by the OS — matches how the other Primeacis apps' launcher icons work (no adaptive icon XML in this project either).
 - [x] Splash — shared Primeacis logo, intentional (not a placeholder)
 - [ ] **Full on-device playtest pass** — not done. No emulator or physical device was connected in this environment; `./gradlew :androidApp:assembleDebug` and `bundleRelease` both succeed and R8/minify pass cleanly, but nobody has actually tapped through the app on a screen yet. Do this before submitting to Play Console.
@@ -87,11 +96,11 @@ This is where City Color's engineering differs most from pipe-rush/knight-circui
 
 - [x] Generated release keystore — `citycolor-release.jks` at repo root (confirmed gitignored — `git status` shows it untracked/ignored, not staged), alias `citycolor`, RSA 2048, 10,000-day validity, fresh random 32-char password, never reused from another Primeacis app's keystore
 - [x] `keystore.properties` filled in locally (gitignored) — `storeFile=../citycolor-release.jks`, confirmed this resolves correctly the same way knight-circuit's does (checked where knight-circuit's actual `.jks` lives on disk, not just its properties file's prose)
-- [x] `versionCode` / `versionName` — `1` / `1.0.0`
+- [x] `versionCode` / `versionName` — started at `1` / `1.0.0`; bumped to `2` / `1.1.0` (2026-09-28) after Play Console rejected a re-upload of versionCode 1 ("already been used") — `versionName` bumped too since real content had shipped since the original 1.0.0 (50-level pack, move numbers/undo, working ads), matching knight-circuit's convention for a real update rather than a same-version re-upload
 - [x] Signed AAB — `./gradlew :androidApp:bundleRelease` succeeded (R8/minify + resource shrink both pass), output at `androidApp/build/outputs/bundle/release/androidApp-release.aab` (~9.1 MB as of the 50-level pack, up from ~8.1 MB at 18 levels — rebuilt 2026-09-15 to include the level expansion, unlock-all change, and the move-counting fix; this is what actually gets uploaded to Play Console). Keystore verified with `keytool -list`: single `citycolor` entry, fingerprint `63:8B:06:D8:6D:C6:90:FA:FF:7E:E0:C3:D8:51:AE:75:9B:E7:FB:88:3E:07:FC:67:46:16:57:BC:57:EF:CD:12` (SHA-256)
 - [x] Also built a signed release **APK** (`./gradlew :androidApp:assembleRelease`, output at `androidApp/build/outputs/apk/release/androidApp-release.apk`, ~6.8 MB) — an AAB can't be installed directly without `bundletool`, so this is the one actually useful for sideloading onto a device to test
 - [x] Wrote `privacy-policy-citycolor.html` in `~/Code/primeacis.github.io`, following pipe-rush's no-ads-yet template (matches v1 shipping with Unity Ads inactive)
-- [x] Committed + pushed to `primeacis.github.io` (commit `5e9a360`) — live at `https://primeacis.github.io/privacy-policy-citycolor.html`
+- [x] Committed + pushed to `primeacis.github.io` (commit `5e9a360`) — live at `https://primeacis.github.io/privacy-policy-citycolor.html`. Updated again in commit `416fd12` (2026-09-28) with the Advertising section once ads actually went into the code — see the 2026-09-26 revision note at the top and §6/§7a below.
 
 ---
 
@@ -101,10 +110,10 @@ This is where City Color's engineering differs most from pipe-rush/knight-circui
 - [ ] Create the app listing in Play Console
 - [ ] Store listing — title, short/long description, screenshots, feature graphic, icon
 - [ ] Content rating questionnaire
-- [ ] Target audience and content — likely 13+, "No" to appeals-to-children (matches pipe-rush's choice), confirm before submitting
-- [ ] App content → Ads declaration — **No** for v1 (Unity Ads inactive as shipped)
-- [ ] Data safety form — no personal data collected, ads inactive
-- [ ] Advertising ID declaration — **No** for v1 *(flips post-launch alongside ads go-live — see §7a)*
+- [ ] Target audience and content — **13+**, "No" to appeals-to-children (matches pipe-rush's choice, and matches the privacy policy's Children section — confirm before submitting)
+- [ ] App content → Ads declaration — **Yes** (changed from the original "No for v1" plan — ads were wired up with real IDs before first submission, see the 2026-09-26 revision note above, so there's no separate "go live later" step; §7a below is superseded)
+- [ ] Data safety form — declare the identifiers Unity Ads collects (approximate location, device/personal identifiers including Advertising ID, purchase history, app activity, diagnostics — see the privacy policy's Advertising section for the exact list)
+- [ ] Advertising ID declaration — **Yes** (`AD_ID` is confirmed present in the merged manifest)
 - [ ] Pricing & distribution — free, target countries
 - [ ] Privacy policy URL added
 - [ ] Signed AAB uploaded
@@ -116,16 +125,15 @@ This is where City Color's engineering differs most from pipe-rush/knight-circui
 
 Nothing here blocks the v1 launch.
 
-### 7a. Go live with Unity Ads — 🔜 deferred
+### 7a. Go live with Unity Ads — ✅ superseded, folded into pre-launch (§3/§6)
 
-- [ ] **[Unity Dashboard, you]** Create a new Unity project entry for City Color — needs its own Game ID, don't reuse another game's
-- [ ] **[Unity Dashboard, you]** Enable Monetization → Platforms → Android, grab the Game ID
-- [ ] **[Unity Dashboard, you]** Confirm/configure the `Interstitial_Android` placement
-- [ ] Replace `GAME_ID` placeholder in `UnityAdsManager.kt`, flip `TEST_MODE` to `false`
-- [ ] Verify ad actually shows on a real device
-- [ ] **[Play Console, you]** Flip together, not before the AAB update below: Ads declaration → **Yes**; data safety → **Yes** (declare advertising identifiers Unity Ads collects); Advertising ID declaration → **Yes**
-- [ ] Update `privacy-policy-citycolor.html` with an Advertising section
-- [ ] Bump `versionCode`, build + upload a new signed AAB with ads live
+Originally written assuming City Color would ship v1 without ads and add them in a follow-up update, the way pipe-rush/knight-circuit did. That didn't happen — ads were wired up with real IDs before the first Play submission (2026-09-26), so there's no separate "already live, now flip it on" step. Everything below is either done or moved to where it actually belongs pre-launch.
+
+- [x] **[Unity Dashboard, you]** Create a new Unity project entry for City Color, enable Monetization → Platforms → Android, confirm the placement — done, since you provided the real Game ID (`800380904`) and placement (`BP_Interstitial_Android`)
+- [x] Replace `GAME_ID` placeholder in `UnityAdsManager.kt` — done. `TEST_MODE` is not hand-flipped at all anymore (`= BuildConfig.DEBUG`, see the revision note) — release builds get real ads automatically
+- [ ] Verify ad actually shows on a real device — still open, see §3
+- [x] Update `privacy-policy-citycolor.html` with an Advertising section — done, commit `416fd12`, live
+- [ ] ~~Play Console flip~~ — moved to §6 directly, since this is the first submission, not a later update
 
 ### 7b. Future / nice-to-have (not scheduled)
 

@@ -39,11 +39,47 @@ class CityColorGameState(val level: Level, val map: CityMap, val colorCount: Int
         return won
     }
 
+    /**
+     * Colored districts ordered oldest → newest by last touch. A district's
+     * on-screen number is its 1-based position here, so the numbers are
+     * always exactly 1..N with no gaps. Touching an already-numbered
+     * district moves it to the end (it becomes N) and every district that
+     * was after it shifts down by one — e.g. recoloring the district
+     * numbered 1 when 10 are colored makes it 10 and the old 2..10 become
+     * 1..9. Backs the number labels and [undo].
+     */
+    private val touchOrder = mutableListOf<Int>()
+
     private fun recordTouch(regionId: Int) {
         if (regionId != lastTouchedRegion) {
             moves++
             lastTouchedRegion = regionId
         }
+        touchOrder.remove(regionId)
+        touchOrder.add(regionId)
+    }
+
+    /** Per-district on-screen number: 1-based position in touch order, or 0 if the district is uncolored. */
+    fun labels(): IntArray {
+        val out = IntArray(_colorOf.size)
+        touchOrder.forEachIndexed { index, regionId -> out[regionId] = index + 1 }
+        return out
+    }
+
+    /**
+     * Uncolors the highest-numbered district (the most recently touched one),
+     * so repeated undos peel colors off in reverse order. Deliberately does
+     * not touch [moves]: moves already spent stay spent, same as
+     * knight-circuit's total-moves counter rising across undo, so undo can't
+     * be used to game "fewest moves". Returns false if there was nothing to
+     * undo (or the level is already won).
+     */
+    fun undo(): Boolean {
+        if (won || touchOrder.isEmpty()) return false
+        val last = touchOrder.removeAt(touchOrder.lastIndex)
+        _colorOf[last] = -1
+        lastTouchedRegion = -1
+        return true
     }
 
     private fun checkWin(): Boolean {
@@ -55,6 +91,30 @@ class CityColorGameState(val level: Level, val map: CityMap, val colorCount: Int
             }
         }
         return true
+    }
+
+    /**
+     * Every colored district currently sharing a color with an already-
+     * colored neighbor — i.e. the specific pairs breaking the win condition
+     * right now. Uncolored districts are never included, even if all their
+     * neighbors conflict with *each other*. Backs the "find conflicts" UI
+     * (`ui/GameScreen.kt`'s check button): with many districts colored, a
+     * player can't always spot which two clash by eye, so this picks them
+     * out instead of just saying "not solved yet."
+     */
+    fun conflictingRegions(): Set<Int> {
+        val conflicts = mutableSetOf<Int>()
+        for (regionId in _colorOf.indices) {
+            val c = _colorOf[regionId]
+            if (c == -1) continue
+            for (neighbor in map.adjacency[regionId].orEmpty()) {
+                if (_colorOf[neighbor] == c) {
+                    conflicts.add(regionId)
+                    conflicts.add(neighbor)
+                }
+            }
+        }
+        return conflicts
     }
 
     /**

@@ -15,8 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -41,16 +45,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.primeacis.citycolor.ads.UnityAdsManager
 import com.primeacis.citycolor.data.HighScoreManager
+import com.primeacis.citycolor.data.ThemeManager
 import com.primeacis.citycolor.game.ChromaticSolver
 import com.primeacis.citycolor.game.CityColorGameState
 import com.primeacis.citycolor.game.CityMapGenerator
@@ -60,6 +68,9 @@ import com.primeacis.citycolor.game.Region
 import com.primeacis.citycolor.theme.GameTheme
 import com.primeacis.citycolor.theme.LocalGameTheme
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 private fun newGameState(level: Level): CityColorGameState {
     val map = level.buildMap()
@@ -81,6 +92,9 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
     // exact bug first — see its PLAN.md §4).
     var gameState by remember(level) { mutableStateOf(newGameState(level)) }
     val displayColors = remember(level) { mutableStateListOf(*gameState.colorOf.toTypedArray()) }
+    // Same mirror pattern for the on-screen numbers (0 = uncolored, no number shown).
+    val displayLabels = remember(level) { mutableStateListOf(*gameState.labels().toTypedArray()) }
+    val showNumbers = remember { ThemeManager.getNumbersEnabled() }
     var moves by remember(level) { mutableIntStateOf(0) }
     var bestMoves by remember(level) { mutableStateOf(HighScoreManager.bestMoves(level.scoreKey)) }
     var startTimeMillis by remember(level) { mutableStateOf(System.currentTimeMillis()) }
@@ -97,7 +111,11 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
     }
 
     fun syncDisplay() {
-        for (i in gameState.colorOf.indices) displayColors[i] = gameState.colorOf[i]
+        val labels = gameState.labels()
+        for (i in gameState.colorOf.indices) {
+            displayColors[i] = gameState.colorOf[i]
+            displayLabels[i] = labels[i]
+        }
         moves = gameState.moves
     }
 
@@ -144,6 +162,58 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
         if (didWin) onWin()
     }
 
+    fun handleUndo() {
+        if (gameState.undo()) {
+            syncDisplay()
+            SoundManager.playTap()
+        }
+    }
+
+    val canUndo = !won && displayLabels.any { it > 0 }
+
+    // "Find conflicts": highlights every district currently clashing with a
+    // same-colored neighbor with a soft pulsing glow — user-requested aid for
+    // spotting a clash by eye once many districts are colored. conflictPulse
+    // is an animated 0f..1f intensity (eased, not a hard on/off flash) so the
+    // district's real color stays visible underneath a gentle accent-tinted
+    // glow + breathing border, rather than being blanked out each blink.
+    // checkRun is an incrementing trigger key: changing it restarts the
+    // LaunchedEffect below cleanly (Compose cancels the in-flight coroutine
+    // and starts a fresh one), so mashing the button mid-pulse just restarts
+    // it rather than stacking animations.
+    var blinkingRegions by remember(level) { mutableStateOf<Set<Int>>(emptySet()) }
+    val conflictPulse = remember(level) { Animatable(0f) }
+    var checkRun by remember(level) { mutableIntStateOf(0) }
+    var showNoConflicts by remember(level) { mutableStateOf(false) }
+    var noConflictsRun by remember(level) { mutableIntStateOf(0) }
+
+    fun handleCheckConflicts() {
+        val conflicts = gameState.conflictingRegions()
+        if (conflicts.isEmpty()) {
+            noConflictsRun++
+            return
+        }
+        blinkingRegions = conflicts
+        checkRun++
+    }
+
+    LaunchedEffect(checkRun) {
+        if (checkRun == 0) return@LaunchedEffect
+        repeat(3) {
+            conflictPulse.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+            conflictPulse.animateTo(0.15f, tween(380, easing = FastOutSlowInEasing))
+        }
+        conflictPulse.animateTo(0f, tween(250))
+        blinkingRegions = emptySet()
+    }
+
+    LaunchedEffect(noConflictsRun) {
+        if (noConflictsRun == 0) return@LaunchedEffect
+        showNoConflicts = true
+        delay(1200)
+        showNoConflicts = false
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -151,23 +221,37 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Box(modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                IconButton(onClick = onHome, modifier = Modifier.align(Alignment.CenterStart)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onHome, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = theme.textPrimary)
                 }
                 Text(
                     text = "${level.id}. ${level.title}",
                     color = theme.textPrimary,
-                    fontSize = 18.sp,
-                    modifier = Modifier.align(Alignment.Center)
+                    fontSize = 17.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
                 )
-                Row(modifier = Modifier.align(Alignment.CenterEnd)) {
-                    IconButton(onClick = { resetRound() }) {
-                        Text(text = "↺", fontSize = 22.sp, color = theme.textSecondary)
-                    }
-                    IconButton(onClick = { handleHint() }, enabled = !won) {
-                        Text(text = "💡", fontSize = 20.sp)
-                    }
+                IconButton(onClick = { handleUndo() }, enabled = canUndo, modifier = Modifier.size(40.dp)) {
+                    Text(
+                        text = "↶",
+                        fontSize = 22.sp,
+                        color = if (canUndo) theme.textPrimary else theme.textSecondary.copy(alpha = 0.4f)
+                    )
+                }
+                IconButton(onClick = { resetRound() }, modifier = Modifier.size(40.dp)) {
+                    Text(text = "↺", fontSize = 22.sp, color = theme.textSecondary)
+                }
+                IconButton(onClick = { handleCheckConflicts() }, enabled = !won, modifier = Modifier.size(40.dp)) {
+                    Text(text = "⚠️", fontSize = 18.sp)
+                }
+                IconButton(onClick = { handleHint() }, enabled = !won, modifier = Modifier.size(40.dp)) {
+                    Text(text = "💡", fontSize = 20.sp)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -178,6 +262,16 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
                 StatChip(label = "Colors", value = "${gameState.colorCount}", theme = theme)
                 StatChip(label = "Moves", value = "$moves", theme = theme)
                 StatChip(label = "Time", value = formatElapsedTime(elapsedMillis), theme = theme)
+                if (showNoConflicts) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(theme.surface)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(text = "No conflicts", color = theme.accent, fontSize = 15.sp)
+                    }
+                }
             }
         }
 
@@ -204,6 +298,10 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
                 CityBoard(
                     regions = gameState.map.regions,
                     colors = displayColors,
+                    labels = displayLabels,
+                    showNumbers = showNumbers,
+                    conflictRegions = blinkingRegions,
+                    conflictPulse = conflictPulse.value,
                     scale = scale(),
                     theme = theme
                 )
@@ -248,11 +346,20 @@ private fun StatChip(label: String, value: String, theme: GameTheme) {
 private fun CityBoard(
     regions: List<Region>,
     colors: List<Int>,
+    labels: List<Int>,
+    showNumbers: Boolean,
+    conflictRegions: Set<Int>,
+    conflictPulse: Float,
     scale: Float,
     theme: GameTheme
 ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
         if (scale <= 0f) return@Canvas
+        val labelPaint = android.graphics.Paint().apply {
+            textAlign = android.graphics.Paint.Align.CENTER
+            isAntiAlias = true
+            isFakeBoldText = true
+        }
         regions.forEach { region ->
             if (region.polygon.size < 3) return@forEach
             val path = Path().apply {
@@ -265,9 +372,55 @@ private fun CityBoard(
             val colorIndex = colors.getOrElse(region.id) { -1 }
             val fill = if (colorIndex >= 0) theme.regionPalette[colorIndex % theme.regionPalette.size] else theme.regionUncolored
             drawPath(path, color = fill)
-            drawPath(path, color = theme.regionBorder, style = Stroke(width = 4f))
+            // "Find conflicts": a clashing district keeps its real color underneath
+            // and gets a pulsing glow + breathing border, alpha/width riding
+            // conflictPulse (0f..1f, eased) for a smooth pulse rather than a hard
+            // flash. The glow color is chosen by contrast against the district's
+            // own fill (not the theme's accent) — accent happens to equal
+            // regionPalette[0] in every theme, so an accent-tinted glow on an
+            // accent-colored district was invisible; a luminance-based black/white
+            // glow is always visible no matter which color the district has.
+            val isConflicting = region.id in conflictRegions
+            if (isConflicting) {
+                val glow = if (fill.luminance() > 0.5f) Color.Black else Color.White
+                drawPath(path, color = glow.copy(alpha = 0.2f + 0.45f * conflictPulse))
+                drawPath(
+                    path,
+                    color = glow.copy(alpha = 0.7f + 0.3f * conflictPulse),
+                    style = Stroke(width = 4f + 5f * conflictPulse)
+                )
+            } else {
+                drawPath(path, color = theme.regionBorder, style = Stroke(width = 4f))
+            }
+
+            val label = labels.getOrElse(region.id) { 0 }
+            if (showNumbers && label > 0) {
+                // Size the number to the district: text height ~ 80% of its equivalent-circle radius,
+                // capped so big districts don't get giant digits, and skipped when too small to read.
+                val radiusPx = sqrt(polygonArea(region.polygon).toDouble() / PI).toFloat() * scale
+                val textSizePx = (radiusPx * 0.8f).coerceAtMost(48f)
+                if (textSizePx >= MIN_LABEL_TEXT_PX) {
+                    labelPaint.textSize = textSizePx
+                    labelPaint.color = if (fill.luminance() > 0.5f) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+                    val baselineY = region.centroid.y * scale - (labelPaint.descent() + labelPaint.ascent()) / 2f
+                    drawContext.canvas.nativeCanvas.drawText(label.toString(), region.centroid.x * scale, baselineY, labelPaint)
+                }
+            }
         }
     }
+}
+
+private const val MIN_LABEL_TEXT_PX = 16f
+
+/** Shoelace-formula area of a simple polygon, in map units squared. */
+private fun polygonArea(polygon: List<Point>): Float {
+    var twiceArea = 0f
+    for (i in polygon.indices) {
+        val a = polygon[i]
+        val b = polygon[(i + 1) % polygon.size]
+        twiceArea += a.x * b.y - b.x * a.y
+    }
+    return abs(twiceArea) / 2f
 }
 
 private fun pointInPolygon(polygon: List<Point>, point: Point): Boolean {

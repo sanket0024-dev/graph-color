@@ -2,6 +2,12 @@ package com.primeacis.citycolor.ads
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.widget.Toast
+import com.primeacis.citycolor.BuildConfig
 import com.unity3d.ads.IUnityAdsInitializationListener
 import com.unity3d.ads.IUnityAdsLoadListener
 import com.unity3d.ads.IUnityAdsShowListener
@@ -13,24 +19,50 @@ import com.unity3d.ads.UnityAdsShowOptions
  * account is not currently approved; see the android-puzzle-game skill).
  * Shown when the user taps Home from the win overlay.
  *
- * v1 ships with this in TEST_MODE — see PLAN.md §3/§7a. Going live is a
- * post-launch task: create a City Color project in the Unity Dashboard
- * (Monetization → Platforms), replace [GAME_ID], flip [TEST_MODE] to false.
+ * Logs every lifecycle event, and debuggable builds also Toast them — the
+ * SDK's failures are silent otherwise, so "no ad appears" would give nothing
+ * to debug. See the integrate-unity-ads skill.
  */
 object UnityAdsManager {
-    private const val GAME_ID = "REPLACE_WITH_CITYCOLOR_UNITY_GAME_ID"
-    private const val PLACEMENT_INTERSTITIAL = "Interstitial_Android"
-    private const val TEST_MODE = true
+    private const val GAME_ID = "800380904"
+    private const val PLACEMENT_INTERSTITIAL = "BP_Interstitial_Android"
+    private const val TAG = "UnityAdsManager"
 
+    // Derived, never hand-flipped: debug/sideloaded builds -> test ads, release builds -> real ads.
+    // `val`, not `const val`: BuildConfig.DEBUG isn't a compile-time constant in the generated class.
+    private val TEST_MODE = BuildConfig.DEBUG
+
+    @Volatile
     private var interstitialLoaded = false
+    private lateinit var appContext: Context
+    private var lastStatus = "init never completed (no callback received yet)"
+
+    /** Logs everything; debuggable builds also Toast it. Release builds never Toast. */
+    private fun note(message: String) {
+        Log.d(TAG, message)
+        if (!message.startsWith("no ad ready")) lastStatus = message
+        if (appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(appContext, "Ads: $message", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     fun init(context: Context) {
+        appContext = context.applicationContext
+        if (!BuildConfig.ADS_ENABLED) {
+            Log.d(TAG, "ads disabled for this build")
+            return
+        }
         UnityAds.initialize(context, GAME_ID, TEST_MODE, object : IUnityAdsInitializationListener {
             override fun onInitializationComplete() {
+                note("initialized (test mode=$TEST_MODE), loading $PLACEMENT_INTERSTITIAL")
                 loadInterstitial()
             }
 
-            override fun onInitializationFailed(error: UnityAds.UnityAdsInitializationError, message: String) {}
+            override fun onInitializationFailed(error: UnityAds.UnityAdsInitializationError, message: String) {
+                note("INIT FAILED: $error — $message")
+            }
         })
     }
 
@@ -40,6 +72,7 @@ object UnityAdsManager {
             object : IUnityAdsLoadListener {
                 override fun onUnityAdsAdLoaded(placementId: String) {
                     interstitialLoaded = true
+                    note("ad loaded for $placementId")
                 }
 
                 override fun onUnityAdsFailedToLoad(
@@ -48,6 +81,7 @@ object UnityAdsManager {
                     message: String
                 ) {
                     interstitialLoaded = false
+                    note("LOAD FAILED for $placementId: $error — $message")
                 }
             }
         )
@@ -55,7 +89,13 @@ object UnityAdsManager {
 
     /** Shows the interstitial if ready; always calls [onDismissed] so the caller never blocks. */
     fun showInterstitial(activity: Activity, onDismissed: () -> Unit) {
+        if (!BuildConfig.ADS_ENABLED) {
+            onDismissed()
+            return
+        }
         if (!interstitialLoaded) {
+            // Includes WHY (the last init/load status), so one toast is enough to diagnose.
+            note("no ad ready when Home was tapped. Last status: $lastStatus")
             onDismissed()
             loadInterstitial()
             return
@@ -82,6 +122,7 @@ object UnityAdsManager {
                     error: UnityAds.UnityAdsShowError,
                     message: String
                 ) {
+                    note("SHOW FAILED for $placementId: $error — $message")
                     loadInterstitial()
                     onDismissed()
                 }

@@ -81,6 +81,13 @@ class GameState:
     region through several colors in a row (deciding on its color) is one
     move; touching it again later, after some other region was touched in
     between, is a new move.
+
+    Also mirrors the on-screen numbering and undo: `touch_order` lists
+    colored regions oldest -> newest by last touch; a region's number is its
+    1-based position, so numbers are always exactly 1..N (touching an
+    already-numbered region moves it to the end and the ones after it shift
+    down). `undo` uncolors the highest-numbered region and never changes
+    `moves`.
     """
 
     def __init__(self, adjacency, k):
@@ -90,6 +97,7 @@ class GameState:
         self.moves = 0
         self.won = False
         self.last_touched = None
+        self.touch_order = []
 
     def tap(self, region_id):
         if self.won:
@@ -98,8 +106,26 @@ class GameState:
         if region_id != self.last_touched:
             self.moves += 1
             self.last_touched = region_id
+        if region_id in self.touch_order:
+            self.touch_order.remove(region_id)
+        self.touch_order.append(region_id)
         self.won = self._check_win()
         return self.won
+
+    def labels(self):
+        """region -> 1-based number, 0 if uncolored."""
+        out = {node: 0 for node in self.adjacency}
+        for index, region_id in enumerate(self.touch_order):
+            out[region_id] = index + 1
+        return out
+
+    def undo(self):
+        if self.won or not self.touch_order:
+            return False
+        last = self.touch_order.pop()
+        self.color_of[last] = -1
+        self.last_touched = None
+        return True
 
     def _check_win(self):
         for node, c in self.color_of.items():
@@ -109,6 +135,42 @@ class GameState:
                 if self.color_of[nb] == c:
                     return False
         return True
+
+    def conflicting_regions(self):
+        """Every colored region sharing a color with an already-colored neighbor. Mirrors CityColorGameState.conflictingRegions()."""
+        conflicts = set()
+        for node, c in self.color_of.items():
+            if c == -1:
+                continue
+            for nb in self.adjacency[node]:
+                if self.color_of[nb] == c:
+                    conflicts.add(node)
+                    conflicts.add(nb)
+        return conflicts
+
+
+def self_check_conflicting_regions():
+    """
+    Direct port of CityColorGameStateTest.kt's conflictingRegions cases,
+    run once against a small synthetic graph (not one of the shipped
+    levels) — same role that test plays on the Kotlin side.
+    """
+    # Path 0-1-2-3, 2 colors.
+    adjacency = {0: [1], 1: [0, 2], 2: [1, 3], 3: [2]}
+    state = GameState(adjacency, k=2)
+    assert state.conflicting_regions() == set(), "fresh board should have no conflicts"
+
+    state.tap(0)  # -1 -> 0
+    state.tap(1)  # -1 -> 0
+    state.tap(1)  # 0 -> 1 (still one touch; differs from region 0 -> no conflict)
+    state.tap(2)  # -1 -> 0 (differs from region 1's color 1 -> no conflict)
+    state.tap(3)  # -1 -> 0 (same as region 2's color 0 -> conflict)
+    assert state.conflicting_regions() == {2, 3}, state.conflicting_regions()
+
+    state.undo()  # removes region 3, the highest-numbered
+    assert state.conflicting_regions() == set(), "undoing the conflicting region should clear the conflict"
+
+    print("self_check_conflicting_regions: OK")
 
 
 def fuzz_reaches_win(adjacency, k, coloring, seed):
@@ -143,10 +205,54 @@ def fuzz_reaches_win(adjacency, k, coloring, seed):
         taps_needed = coloring[region] + 1
         for _ in range(taps_needed):
             state.tap(region)
-    return state.won and state.moves == len(order)
+    expected_labels = {region: index + 1 for index, region in enumerate(order)}
+    return state.won and state.moves == len(order) and state.labels() == expected_labels
+
+
+def fuzz_undo(adjacency, k, coloring, seed):
+    """
+    Colors all but one region (in shuffled order, so the level can't have
+    been won yet), then checks: numbering is exactly 1..N in touch order;
+    recoloring the first-touched region renumbers it to the highest and
+    shifts the rest down; and repeated undo uncolors the highest-numbered
+    region each time, keeps numbers contiguous, never changes `moves`, and
+    finally returns False when nothing is left to undo.
+    """
+    rng = random.Random(seed)
+    state = GameState(adjacency, k)
+    order = list(adjacency.keys())
+    rng.shuffle(order)
+    order = order[:-1]  # leave one region uncolored so a win can't happen
+
+    for region in order:
+        for _ in range(coloring[region] + 1):
+            state.tap(region)
+    if state.won or state.labels() != {**{n: 0 for n in adjacency}, **{r: i + 1 for i, r in enumerate(order)}}:
+        return False
+
+    # Go back to the very first region and recolor it: it becomes the highest number.
+    state.tap(order[0])
+    order = order[1:] + [order[0]]
+    if state.labels() != {**{n: 0 for n in adjacency}, **{r: i + 1 for i, r in enumerate(order)}}:
+        return False
+
+    moves_before_undo = state.moves
+    while order:
+        expected_removed = order.pop()
+        if not state.undo():
+            return False
+        if state.color_of[expected_removed] != -1:
+            return False
+        if state.labels() != {**{n: 0 for n in adjacency}, **{r: i + 1 for i, r in enumerate(order)}}:
+            return False
+        if state.moves != moves_before_undo:
+            return False
+    return state.undo() is False
 
 
 def main():
+    self_check_conflicting_regions()
+
     repo_root = os.path.dirname(os.path.abspath(__file__))
     export_path = os.path.join(repo_root, "levels_export.json")
     if not os.path.exists(export_path):
@@ -186,7 +292,12 @@ def main():
             failures.append(f"{label}: FAIL only {wins}/{FUZZ_RUNS_PER_LEVEL} random-tap fuzz runs reached a win")
             continue
 
-        print(f"{label}: OK ({len(adjacency)} districts, k={claimed_k}, {FUZZ_RUNS_PER_LEVEL}/{FUZZ_RUNS_PER_LEVEL} fuzz wins)")
+        undo_ok = sum(1 for run in range(FUZZ_RUNS_PER_LEVEL) if fuzz_undo(adjacency, claimed_k, coloring, seed=run))
+        if undo_ok != FUZZ_RUNS_PER_LEVEL:
+            failures.append(f"{label}: FAIL only {undo_ok}/{FUZZ_RUNS_PER_LEVEL} numbering/undo fuzz runs behaved correctly")
+            continue
+
+        print(f"{label}: OK ({len(adjacency)} districts, k={claimed_k}, {FUZZ_RUNS_PER_LEVEL}/{FUZZ_RUNS_PER_LEVEL} fuzz wins, {FUZZ_RUNS_PER_LEVEL}/{FUZZ_RUNS_PER_LEVEL} numbering+undo)")
 
     print()
     if failures:
