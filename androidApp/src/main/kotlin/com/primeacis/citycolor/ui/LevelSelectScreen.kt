@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,7 +36,7 @@ import com.primeacis.citycolor.theme.LocalGameTheme
 fun LevelSelectScreen(onLevelSelected: (Level) -> Unit, onBack: () -> Unit) {
     val theme = LocalGameTheme.current
 
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -43,7 +44,7 @@ fun LevelSelectScreen(onLevelSelected: (Level) -> Unit, onBack: () -> Unit) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = theme.textPrimary)
             }
-            Text(text = "Select Level", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Text(text = "Select Level", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 24.sp)
         }
 
         LazyColumn(

@@ -1,18 +1,23 @@
 package com.primeacis.citycolor.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -24,7 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +45,8 @@ fun SettingsScreen(
     onSoundToggled: (Boolean) -> Unit,
     numbersEnabled: Boolean,
     onNumbersToggled: (Boolean) -> Unit,
+    hapticsEnabled: Boolean,
+    onHapticsToggled: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val theme = LocalGameTheme.current
@@ -47,6 +54,8 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -59,23 +68,18 @@ fun SettingsScreen(
         Spacer(Modifier.height(24.dp))
         Text(text = "Theme", color = theme.textPrimary, fontSize = 20.sp)
         Spacer(Modifier.height(14.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AllThemes.forEach { candidate ->
-                val selected = candidate.name == currentThemeName
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) theme.accent else theme.surface)
-                        .clickable { onThemeSelected(candidate.name) }
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row {
-                        candidate.regionPalette.take(4).forEach { ColorSwatch(it) }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AllThemes.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { candidate ->
+                        ThemeCard(
+                            candidate = candidate,
+                            selected = candidate.name == currentThemeName,
+                            onClick = { onThemeSelected(candidate.name) },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                    Text(text = candidate.name, fontSize = 16.sp, color = if (selected) theme.background else theme.textPrimary)
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -96,7 +100,15 @@ fun SettingsScreen(
             theme = theme
         )
 
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(22.dp))
+        SettingToggleRow(
+            label = "Haptics",
+            checked = hapticsEnabled,
+            onCheckedChange = onHapticsToggled,
+            theme = theme
+        )
+
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -121,13 +133,33 @@ private fun SettingToggleRow(
     }
 }
 
+/** Theme preview: the game's own four-color mosaic, drawn in the theme's own colors. */
 @Composable
-private fun ColorSwatch(color: Color) {
-    androidx.compose.foundation.layout.Box(
-        modifier = Modifier
-            .width(14.dp)
-            .height(14.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(color)
-    )
+private fun ThemeCard(candidate: GameTheme, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(candidate.background)
+            .border(2.dp, if (selected) candidate.accent else candidate.textSecondary.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(modifier = Modifier.clip(RoundedCornerShape(6.dp)), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            for (row in 0 until 2) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (col in 0 until 2) {
+                        Box(modifier = Modifier.size(22.dp).background(candidate.regionPalette[row * 2 + col]))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = if (selected) "✓ ${candidate.name}" else candidate.name,
+            color = candidate.textPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
 }

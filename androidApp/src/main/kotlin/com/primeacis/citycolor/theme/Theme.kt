@@ -11,12 +11,12 @@ val LocalGameTheme = staticCompositionLocalOf { ClassicTheme }
 
 @Composable
 fun CityColorTheme(theme: GameTheme, content: @Composable () -> Unit) {
-    val colorScheme = if (theme == LightTheme) {
+    val colorScheme = if (theme.isLight) {
         lightColorScheme(
             primary = theme.accent,
             background = theme.background,
             surface = theme.surface,
-            onPrimary = theme.textPrimary,
+            onPrimary = theme.onAccent,
             onBackground = theme.textPrimary,
             onSurface = theme.textPrimary
         )
@@ -25,7 +25,7 @@ fun CityColorTheme(theme: GameTheme, content: @Composable () -> Unit) {
             primary = theme.accent,
             background = theme.background,
             surface = theme.surface,
-            onPrimary = theme.textPrimary,
+            onPrimary = theme.onAccent,
             onBackground = theme.textPrimary,
             onSurface = theme.textPrimary
         )

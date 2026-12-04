@@ -1,8 +1,10 @@
 package com.primeacis.citycolor.ui
 
 import android.app.Activity
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -14,21 +16,30 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,25 +51,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.primeacis.citycolor.R
 import com.primeacis.citycolor.ads.UnityAdsManager
+import com.primeacis.citycolor.data.Haptic
 import com.primeacis.citycolor.data.HighScoreManager
 import com.primeacis.citycolor.data.ThemeManager
+import com.primeacis.citycolor.data.haptic
 import com.primeacis.citycolor.game.ChromaticSolver
 import com.primeacis.citycolor.game.CityColorGameState
 import com.primeacis.citycolor.game.CityMapGenerator
@@ -70,7 +90,9 @@ import com.primeacis.citycolor.theme.LocalGameTheme
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 private fun newGameState(level: Level): CityColorGameState {
     val map = level.buildMap()
@@ -80,8 +102,14 @@ private fun newGameState(level: Level): CityColorGameState {
 @Composable
 fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
     val theme = LocalGameTheme.current
-    val activity = LocalContext.current as? Activity
-    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val view = LocalView.current
+    // Android's system-wide "Remove animations" setting; the win celebration gets a static
+    // equivalent (instant overlay, no confetti) instead of silently ignoring it.
+    val reduceMotion = remember {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
 
     // gameState is plain Kotlin (mirrored 1:1 in simulate.py via the JSON
     // CityMapGeneratorTest exports — see PLAN.md §4), so mutating its
@@ -139,6 +167,7 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
     fun onWin() {
         won = true
         SoundManager.playWin()
+        view.haptic(Haptic.WIN)
         elapsedMillis = System.currentTimeMillis() - startTimeMillis
         HighScoreManager.reportMoves(level.scoreKey, gameState.moves)
         bestMoves = HighScoreManager.bestMoves(level.scoreKey)
@@ -150,8 +179,10 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
         if (won) return
         val didWin = gameState.tapRegion(regionId)
         syncDisplay()
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        SoundManager.playTap()
+        if (!didWin) {
+            view.haptic(Haptic.TICK)
+            SoundManager.playTap()
+        }
         if (didWin) onWin()
     }
 
@@ -159,13 +190,18 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
         if (won) return
         val didWin = gameState.applyHint()
         syncDisplay()
+        if (!didWin) {
+            view.haptic(Haptic.HINT)
+            SoundManager.playHint()
+        }
         if (didWin) onWin()
     }
 
     fun handleUndo() {
         if (gameState.undo()) {
             syncDisplay()
-            SoundManager.playTap()
+            view.haptic(Haptic.UNDO)
+            SoundManager.playUndo()
         }
     }
 
@@ -190,9 +226,13 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
     fun handleCheckConflicts() {
         val conflicts = gameState.conflictingRegions()
         if (conflicts.isEmpty()) {
+            view.haptic(Haptic.TICK)
+            SoundManager.playTap()
             noConflictsRun++
             return
         }
+        view.haptic(Haptic.CONFLICT)
+        SoundManager.playConflictFound()
         blinkingRegions = conflicts
         checkRun++
     }
@@ -214,45 +254,31 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
         showNoConflicts = false
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-        ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onHome, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onHome) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = theme.textPrimary)
                 }
                 Text(
                     text = "${level.id}. ${level.title}",
                     color = theme.textPrimary,
+                    fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
                 )
-                IconButton(onClick = { handleUndo() }, enabled = canUndo, modifier = Modifier.size(40.dp)) {
-                    Text(
-                        text = "↶",
-                        fontSize = 22.sp,
-                        color = if (canUndo) theme.textPrimary else theme.textSecondary.copy(alpha = 0.4f)
-                    )
-                }
-                IconButton(onClick = { resetRound() }, modifier = Modifier.size(40.dp)) {
-                    Text(text = "↺", fontSize = 22.sp, color = theme.textSecondary)
-                }
-                IconButton(onClick = { handleCheckConflicts() }, enabled = !won, modifier = Modifier.size(40.dp)) {
-                    Text(text = "⚠️", fontSize = 18.sp)
-                }
-                IconButton(onClick = { handleHint() }, enabled = !won, modifier = Modifier.size(40.dp)) {
-                    Text(text = "💡", fontSize = 20.sp)
-                }
             }
             Spacer(Modifier.height(10.dp))
             Row(
@@ -308,7 +334,24 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
             }
         }
 
-        if (won) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ActionButton("Undo", painterResource(R.drawable.ic_undo), canUndo, theme, Modifier.weight(1f)) { handleUndo() }
+            ActionButton("Reset", rememberVectorPainter(Icons.Filled.Refresh), !won, theme, Modifier.weight(1f)) { resetRound() }
+            ActionButton("Check", rememberVectorPainter(Icons.Filled.Warning), !won, theme, Modifier.weight(1f)) { handleCheckConflicts() }
+            ActionButton("Hint", painterResource(R.drawable.ic_hint), !won, theme, Modifier.weight(1f)) { handleHint() }
+        }
+
+        }
+
+        AnimatedVisibility(
+            visible = won,
+            enter = fadeIn(tween(if (reduceMotion) 0 else 250)) +
+                scaleIn(tween(if (reduceMotion) 0 else 350, easing = FastOutSlowInEasing), initialScale = if (reduceMotion) 1f else 0.92f),
+            exit = fadeOut(tween(if (reduceMotion) 0 else 150))
+        ) {
             WinOverlay(
                 moves = moves,
                 bestMoves = bestMoves,
@@ -327,6 +370,49 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
                 }
             )
         }
+        if (won && !reduceMotion) Confetti(theme.regionPalette, count = 120)
+    }
+}
+
+private class ConfettiPiece(val x: Float, val speed: Float, val drift: Float, val color: Int, val spin: Float)
+
+/** Win-only celebration burst — ported from pipe-rush's Confetti. */
+@Composable
+private fun Confetti(colors: List<Color>, count: Int) {
+    val pieces = remember(count) {
+        List(count) {
+            ConfettiPiece(Random.nextFloat(), 0.7f + Random.nextFloat() * 0.8f, Random.nextFloat() - 0.5f, Random.nextInt(1000), Random.nextFloat() * 20f)
+        }
+    }
+    val t = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { t.animateTo(1f, tween(2200, easing = LinearEasing)) }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        if (t.value >= 1f) return@Canvas
+        val s = size.width * 0.018f
+        pieces.forEach { p ->
+            val at = Offset(
+                size.width * (p.x + p.drift * 0.25f * t.value),
+                -s + size.height * 1.4f * p.speed * t.value
+            )
+            val flip = abs(cos(p.spin * t.value * 2f))
+            drawRect(colors[p.color % colors.size], at, Size(s, s * 1.6f * flip + 1f))
+        }
+    }
+}
+
+@Composable
+private fun ActionButton(label: String, icon: Painter, enabled: Boolean, theme: GameTheme, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.4f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(theme.surface)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(painter = icon, contentDescription = null, tint = theme.textPrimary, modifier = Modifier.size(24.dp))
+        Text(text = label, color = theme.textPrimary, fontSize = 14.sp)
     }
 }
 
@@ -460,37 +546,61 @@ private fun WinOverlay(
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(theme.surface).padding(24.dp),
+            modifier = Modifier
+                .padding(horizontal = 40.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(theme.surface)
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(text = "City solved!", color = theme.textPrimary, fontSize = 22.sp)
+            Text(text = "City solved!", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 26.sp)
             Spacer(Modifier.height(8.dp))
             Text(text = "Moves: $moves", color = theme.textSecondary, fontSize = 16.sp)
-            Text(
-                text = if (isNewBestMoves) "New best!" else if (bestMoves != null) "Best: $bestMoves" else "",
-                color = theme.accent,
-                fontSize = 13.sp
-            )
+            if (isNewBestMoves || bestMoves != null) {
+                Text(
+                    text = if (isNewBestMoves) "New best!" else "Best: $bestMoves",
+                    color = theme.accent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Text(text = "Time: ${formatElapsedTime(elapsedMillis)}", color = theme.textSecondary, fontSize = 16.sp)
-            Text(
-                text = if (isNewBestTime) "New best!" else if (bestTimeMillis != null) "Best: ${formatElapsedTime(bestTimeMillis)}" else "",
-                color = theme.accent,
-                fontSize = 13.sp
-            )
-            Spacer(Modifier.height(16.dp))
+            if (isNewBestTime || bestTimeMillis != null) {
+                Text(
+                    text = if (isNewBestTime) "New best!" else "Best: ${formatElapsedTime(bestTimeMillis)}",
+                    color = theme.accent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+            Spacer(Modifier.height(20.dp))
             if (showNextLevel && onNextLevel != null) {
-                Button(onClick = onNextLevel, colors = ButtonDefaults.buttonColors(containerColor = theme.accent)) {
-                    Text("Next Level")
+                Button(
+                    onClick = onNextLevel,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = theme.accent)
+                ) {
+                    Text("Next Level", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
-                Spacer(Modifier.height(8.dp))
-            }
-            Button(onClick = onPlayAgain, colors = ButtonDefaults.buttonColors(containerColor = theme.accent)) {
-                Text("Play Again")
-            }
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = onHome, colors = ButtonDefaults.buttonColors(containerColor = theme.accent)) {
-                Text("Home")
+                Spacer(Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(onClick = onPlayAgain) { Text("Play Again", color = theme.textPrimary) }
+                    TextButton(onClick = onHome) { Text("Home", color = theme.textPrimary) }
+                }
+            } else {
+                Button(
+                    onClick = onPlayAgain,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = theme.accent)
+                ) {
+                    Text("Play Again", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = onHome, modifier = Modifier.fillMaxWidth()) {
+                    Text("Home", color = theme.textPrimary)
+                }
             }
         }
     }

@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
             val theme = themeByName(themeName)
             var soundEnabled by remember { mutableStateOf(ThemeManager.getSoundEnabled()) }
             var numbersEnabled by remember { mutableStateOf(ThemeManager.getNumbersEnabled()) }
+            var hapticsEnabled by remember { mutableStateOf(ThemeManager.getHapticsEnabled()) }
 
             CityColorTheme(theme) {
                 GameBackground {
@@ -92,6 +93,11 @@ class MainActivity : ComponentActivity() {
                             onNumbersToggled = { enabled ->
                                 numbersEnabled = enabled
                                 ThemeManager.setNumbersEnabled(enabled)
+                            },
+                            hapticsEnabled = hapticsEnabled,
+                            onHapticsToggled = { enabled ->
+                                hapticsEnabled = enabled
+                                ThemeManager.setHapticsEnabled(enabled)
                             }
                         )
                     }
@@ -151,7 +157,9 @@ private fun CityColorNavHost(
     soundEnabled: Boolean,
     onSoundToggled: (Boolean) -> Unit,
     numbersEnabled: Boolean,
-    onNumbersToggled: (Boolean) -> Unit
+    onNumbersToggled: (Boolean) -> Unit,
+    hapticsEnabled: Boolean,
+    onHapticsToggled: (Boolean) -> Unit
 ) {
     NavHost(navController = navController, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
@@ -190,6 +198,8 @@ private fun CityColorNavHost(
                 onSoundToggled = onSoundToggled,
                 numbersEnabled = numbersEnabled,
                 onNumbersToggled = onNumbersToggled,
+                hapticsEnabled = hapticsEnabled,
+                onHapticsToggled = onHapticsToggled,
                 onBack = { navController.popBackStack() }
             )
         }

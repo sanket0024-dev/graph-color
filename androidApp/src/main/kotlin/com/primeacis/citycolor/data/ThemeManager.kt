@@ -9,6 +9,7 @@ object ThemeManager {
     private const val KEY_THEME = "selected_theme"
     private const val KEY_SOUND_ENABLED = "sound_enabled"
     private const val KEY_NUMBERS_ENABLED = "numbers_enabled"
+    private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
     private lateinit var prefs: SharedPreferences
 
     fun init(context: Context) {
@@ -32,5 +33,12 @@ object ThemeManager {
 
     fun setNumbersEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_NUMBERS_ENABLED, enabled).apply()
+    }
+
+    /** Whether taps/undo/hint/win play a haptic buzz. On by default. */
+    fun getHapticsEnabled(): Boolean = prefs.getBoolean(KEY_HAPTICS_ENABLED, true)
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply()
     }
 }
