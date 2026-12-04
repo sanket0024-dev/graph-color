@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -281,23 +279,21 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StatChip(label = "Colors", value = "${gameState.colorCount}", theme = theme)
-                StatChip(label = "Moves", value = "$moves", theme = theme)
-                StatChip(label = "Optimal", value = "${level.regionCount}", theme = theme)
-                StatChip(label = "Time", value = formatElapsedTime(elapsedMillis), theme = theme)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile(label = "Colors", value = "${gameState.colorCount}", theme = theme, modifier = Modifier.weight(1f))
+                    StatTile(label = "Moves", value = "$moves", theme = theme, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile(label = "Optimal", value = "${level.regionCount}", theme = theme, modifier = Modifier.weight(1f))
+                    StatTile(label = "Time", value = formatElapsedTime(elapsedMillis), theme = theme, modifier = Modifier.weight(1f))
+                }
+            }
+            // Fixed height whether or not a message is showing, so transient feedback
+            // never shifts the board underneath it (matches pipe-rush's banner pattern).
+            Box(modifier = Modifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.Center) {
                 if (showNoConflicts) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(theme.surface)
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                    ) {
-                        Text(text = "No conflicts", color = theme.accent, fontSize = 15.sp)
-                    }
+                    Text(text = "No conflicts", color = theme.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
             }
         }
@@ -417,15 +413,18 @@ private fun ActionButton(label: String, icon: Painter, enabled: Boolean, theme: 
     }
 }
 
+/** Equal-weight stat tile — ported from pipe-rush's StatTile so the panel reads as one deliberate grid instead of growing chips. */
 @Composable
-private fun StatChip(label: String, value: String, theme: GameTheme) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+private fun StatTile(label: String, value: String, theme: GameTheme, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
             .background(theme.surface)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = "$label: $value", color = theme.textSecondary, fontSize = 15.sp)
+        Text(text = value, color = theme.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(text = label, color = theme.textSecondary, fontSize = 13.sp)
     }
 }
 
