@@ -287,6 +287,7 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
             ) {
                 StatChip(label = "Colors", value = "${gameState.colorCount}", theme = theme)
                 StatChip(label = "Moves", value = "$moves", theme = theme)
+                StatChip(label = "Optimal", value = "${level.regionCount}", theme = theme)
                 StatChip(label = "Time", value = formatElapsedTime(elapsedMillis), theme = theme)
                 if (showNoConflicts) {
                     Box(
