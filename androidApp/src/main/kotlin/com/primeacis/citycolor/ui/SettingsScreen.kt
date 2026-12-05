@@ -25,6 +25,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +52,7 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     val theme = LocalGameTheme.current
+    val uriHandler = LocalUriHandler.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -109,6 +112,13 @@ fun SettingsScreen(
         )
 
         Spacer(Modifier.height(24.dp))
+        TextButton(
+            // A device with no browser throws; the link must not crash the app.
+            onClick = { runCatching { uriHandler.openUri("https://primeacis.github.io/privacy-policy-citycolor.html") } },
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) {
+            Text("Privacy Policy", color = theme.accent, fontSize = 16.sp)
+        }
     }
 }
 
