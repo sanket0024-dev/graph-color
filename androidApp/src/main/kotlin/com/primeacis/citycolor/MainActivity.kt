@@ -7,7 +7,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,29 +79,34 @@ class MainActivity : ComponentActivity() {
                         SplashScreen(onFinished = { showSplash = false })
                     } else {
                         val navController = rememberNavController()
-                        CityColorNavHost(
-                            navController = navController,
-                            onThemeChanged = { name ->
-                                themeName = name
-                                ThemeManager.setThemeName(name)
-                            },
-                            soundEnabled = soundEnabled,
-                            onSoundToggled = { enabled ->
-                                soundEnabled = enabled
-                                SoundManager.isSoundEnabled = enabled
-                                ThemeManager.setSoundEnabled(enabled)
-                            },
-                            numbersEnabled = numbersEnabled,
-                            onNumbersToggled = { enabled ->
-                                numbersEnabled = enabled
-                                ThemeManager.setNumbersEnabled(enabled)
-                            },
-                            hapticsEnabled = hapticsEnabled,
-                            onHapticsToggled = { enabled ->
-                                hapticsEnabled = enabled
-                                ThemeManager.setHapticsEnabled(enabled)
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                CityColorNavHost(
+                                    navController = navController,
+                                    onThemeChanged = { name ->
+                                        themeName = name
+                                        ThemeManager.setThemeName(name)
+                                    },
+                                    soundEnabled = soundEnabled,
+                                    onSoundToggled = { enabled ->
+                                        soundEnabled = enabled
+                                        SoundManager.isSoundEnabled = enabled
+                                        ThemeManager.setSoundEnabled(enabled)
+                                    },
+                                    numbersEnabled = numbersEnabled,
+                                    onNumbersToggled = { enabled ->
+                                        numbersEnabled = enabled
+                                        ThemeManager.setNumbersEnabled(enabled)
+                                    },
+                                    hapticsEnabled = hapticsEnabled,
+                                    onHapticsToggled = { enabled ->
+                                        hapticsEnabled = enabled
+                                        ThemeManager.setHapticsEnabled(enabled)
+                                    }
+                                )
                             }
-                        )
+                            UnityAdsManager.Banner(Modifier.navigationBarsPadding())
+                        }
                     }
                 }
             }
