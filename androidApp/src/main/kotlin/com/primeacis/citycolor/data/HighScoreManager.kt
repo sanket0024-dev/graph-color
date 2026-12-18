@@ -2,6 +2,7 @@ package com.primeacis.citycolor.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.primeacis.citycolor.game.Daily
 
 /**
  * Persisted best (fewest) moves and best (fastest) completion time per
@@ -41,6 +42,15 @@ object HighScoreManager {
         if (current == null || elapsedMillis < current) {
             prefs.edit().putLong(timeKey(scoreKey), elapsedMillis).apply()
         }
+    }
+
+    val dailyLastDone: Int get() = prefs.getInt("daily_last", 0)
+    val dailyStreak: Int get() = prefs.getInt("daily_streak", 0)
+
+    fun reportDaily(day: Int) {
+        if (day < dailyLastDone) return
+        val streak = Daily.streakAfter(dailyLastDone, dailyStreak, day)
+        prefs.edit().putInt("daily_last", day).putInt("daily_streak", streak).apply()
     }
 
     private fun movesKey(scoreKey: String) = "best_moves_$scoreKey"

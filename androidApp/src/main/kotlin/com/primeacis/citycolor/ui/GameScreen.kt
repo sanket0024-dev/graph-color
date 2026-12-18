@@ -81,6 +81,7 @@ import com.primeacis.citycolor.game.ChromaticSolver
 import com.primeacis.citycolor.game.CityColorGameState
 import com.primeacis.citycolor.game.CityMapGenerator
 import com.primeacis.citycolor.game.Level
+import com.primeacis.citycolor.game.Levels
 import com.primeacis.citycolor.game.Point
 import com.primeacis.citycolor.game.Region
 import com.primeacis.citycolor.theme.GameTheme
@@ -171,6 +172,13 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
         bestMoves = HighScoreManager.bestMoves(level.scoreKey)
         HighScoreManager.reportTimeMillis(level.scoreKey, elapsedMillis)
         bestTimeMillis = HighScoreManager.bestTimeMillis(level.scoreKey)
+        if (level.id < 0) HighScoreManager.reportDaily(-level.id)
+    }
+
+    // The daily puzzle counts as a late level for ad pacing.
+    fun leaveWin(onDone: () -> Unit) {
+        val levelIndex = if (level.id < 0) Levels.ALL.lastIndex else level.id - 1
+        if (activity != null) UnityAdsManager.afterWin(activity, levelIndex, onDone) else onDone()
     }
 
     fun handleTap(regionId: Int) {
@@ -268,7 +276,7 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = theme.textPrimary)
                 }
                 Text(
-                    text = "${level.id}. ${level.title}",
+                    text = if (level.id < 0) level.title else "${level.id}. ${level.title}",
                     color = theme.textPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
@@ -357,13 +365,9 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
                 theme = theme,
                 showNextLevel = onNextLevel != null,
                 onPlayAgain = { resetRound() },
-                onNextLevel = onNextLevel,
+                onNextLevel = onNextLevel?.let { next -> { leaveWin(next) } },
                 onHome = {
-                    if (activity != null) {
-                        UnityAdsManager.showInterstitial(activity, onDismissed = onHome)
-                    } else {
-                        onHome()
-                    }
+                    leaveWin(onHome)
                 }
             )
         }

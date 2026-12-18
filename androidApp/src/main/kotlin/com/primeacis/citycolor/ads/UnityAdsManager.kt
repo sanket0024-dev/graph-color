@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.primeacis.citycolor.BuildConfig
+import com.primeacis.citycolor.data.Premium
 import com.unity3d.ads.IUnityAdsInitializationListener
 import com.unity3d.ads.IUnityAdsLoadListener
 import com.unity3d.ads.IUnityAdsShowListener
@@ -33,7 +34,7 @@ import com.unity3d.services.banners.UnityBannerSize
 /**
  * Unity Ads interstitial and banner singleton — Primeacis's primary ad network (AdMob
  * account is not currently approved; see the android-puzzle-game skill).
- * The interstitial shows when the user taps Home from the win overlay; [Banner]
+ * The interstitial follows the iOS rule ([afterWin]); [Banner]
  * sits at the bottom of every screen after the splash.
  *
  * Logs every lifecycle event, and debuggable builds also Toast them — the
@@ -49,6 +50,11 @@ object UnityAdsManager {
     // Derived, never hand-flipped: debug/sideloaded builds -> test ads, release builds -> real ads.
     // `val`, not `const val`: BuildConfig.DEBUG isn't a compile-time constant in the generated class.
     private val TEST_MODE = BuildConfig.DEBUG
+
+    // Same pacing as iOS: from the 4th level, every 3rd won level the player leaves.
+    private const val FIRST_AD_LEVEL = 3
+    private const val EVERY = 3
+    private var wins = 0
 
     @Volatile
     private var interstitialLoaded = false
@@ -73,6 +79,7 @@ object UnityAdsManager {
             Log.d(TAG, "ads disabled for this build")
             return
         }
+        if (Premium.active) return // subscribers get no ad SDK, as on iOS
         UnityAds.initialize(context, GAME_ID, TEST_MODE, object : IUnityAdsInitializationListener {
             override fun onInitializationComplete() {
                 note("initialized (test mode=$TEST_MODE), loading $PLACEMENT_INTERSTITIAL")
@@ -89,7 +96,7 @@ object UnityAdsManager {
     /** Keeps its 50 dp even before an ad arrives, so a late load never shifts buttons under a finger. */
     @Composable
     fun Banner(modifier: Modifier = Modifier) {
-        if (!BuildConfig.ADS_ENABLED) return
+        if (!BuildConfig.ADS_ENABLED || Premium.active) return
         val activity = LocalContext.current as? Activity ?: return
         Box(modifier = modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
             if (!initialized) return@Box
@@ -131,15 +138,22 @@ object UnityAdsManager {
         )
     }
 
+    /** Call when the player leaves a won game (Next or Home). Always ends in [onDone]. */
+    fun afterWin(activity: Activity, levelIndex: Int, onDone: () -> Unit) {
+        if (levelIndex < FIRST_AD_LEVEL) return onDone()
+        wins++
+        if (wins % EVERY == 0) showInterstitial(activity, onDone) else onDone()
+    }
+
     /** Shows the interstitial if ready; always calls [onDismissed] so the caller never blocks. */
-    fun showInterstitial(activity: Activity, onDismissed: () -> Unit) {
-        if (!BuildConfig.ADS_ENABLED) {
+    private fun showInterstitial(activity: Activity, onDismissed: () -> Unit) {
+        if (!BuildConfig.ADS_ENABLED || Premium.active) {
             onDismissed()
             return
         }
         if (!interstitialLoaded) {
             // Includes WHY (the last init/load status), so one toast is enough to diagnose.
-            note("no ad ready when Home was tapped. Last status: $lastStatus")
+            note("no ad ready when one was due. Last status: $lastStatus")
             onDismissed()
             loadInterstitial()
             return
