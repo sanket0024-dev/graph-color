@@ -171,3 +171,9 @@ Originally written assuming City Color would ship v1 without ads and add them in
 - [ ] Additional map themes (e.g. different region-density presets, color palettes)
 - [ ] Firebase multiplayer (deferred from v1 scope on purpose, same as pipe-rush)
 - [ ] Analytics integration
+
+## Rewarded ad for hints (2026-12-18)
+
+Every 3rd hint of one game (count survives Reset/Play Again) plays `BP_Rewarded_Android` first, and the button reads "Hint (Ad)".
+Skipping gives no hint; if no ad can be shown the hint is free. Ad time is not added to the solve time.
+Not yet tried on a device.

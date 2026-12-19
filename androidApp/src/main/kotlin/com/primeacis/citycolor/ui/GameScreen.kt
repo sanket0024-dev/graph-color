@@ -129,6 +129,8 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
     var bestTimeMillis by remember(level) { mutableStateOf(HighScoreManager.bestTimeMillis(level.scoreKey)) }
     var won by remember(level) { mutableStateOf(false) }
     var boardSizePx by remember { mutableIntStateOf(0) }
+    // Kept through Reset and Play Again, so restarting does not buy more free hints.
+    var hintsGiven by remember(level) { mutableIntStateOf(0) }
 
     LaunchedEffect(startTimeMillis, won) {
         while (!won) {
@@ -192,8 +194,9 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
         if (didWin) onWin()
     }
 
-    fun handleHint() {
+    fun giveHint() {
         if (won) return
+        hintsGiven++
         val didWin = gameState.applyHint()
         syncDisplay()
         if (!didWin) {
@@ -201,6 +204,17 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
             SoundManager.playHint()
         }
         if (didWin) onWin()
+    }
+
+    fun handleHint() {
+        if (won) return
+        if (activity == null) return giveHint()
+        val askedAt = System.currentTimeMillis()
+        UnityAdsManager.forHint(activity, hintsGiven) {
+            // Time spent watching the ad does not count against the player.
+            startTimeMillis += System.currentTimeMillis() - askedAt
+            giveHint()
+        }
     }
 
     fun handleUndo() {
@@ -346,7 +360,7 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
             ActionButton("Undo", painterResource(R.drawable.ic_undo), canUndo, theme, Modifier.weight(1f)) { handleUndo() }
             ActionButton("Reset", rememberVectorPainter(Icons.Filled.Refresh), !won, theme, Modifier.weight(1f)) { resetRound() }
             ActionButton("Check", rememberVectorPainter(Icons.Filled.Warning), !won, theme, Modifier.weight(1f)) { handleCheckConflicts() }
-            ActionButton("Hint", painterResource(R.drawable.ic_hint), !won, theme, Modifier.weight(1f)) { handleHint() }
+            ActionButton(if (UnityAdsManager.hintNeedsAd(hintsGiven)) "Hint (Ad)" else "Hint", painterResource(R.drawable.ic_hint), !won, theme, Modifier.weight(1f)) { handleHint() }
         }
 
         }

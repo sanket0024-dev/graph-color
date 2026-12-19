@@ -31,7 +31,7 @@ import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
 
 /**
- * Unity Ads interstitial and banner singleton — Primeacis's primary ad network (AdMob
+ * Unity Ads interstitial, rewarded and banner singleton — Primeacis's primary ad network (AdMob
  * account is not currently approved; see the android-puzzle-game skill).
  * The interstitial follows the iOS rule ([afterWin]); [Banner]
  * sits at the bottom of every screen after the splash.
@@ -44,6 +44,7 @@ object UnityAdsManager {
     private const val GAME_ID = "800380904"
     private const val PLACEMENT_INTERSTITIAL = "BP_Interstitial_Android"
     private const val PLACEMENT_BANNER = "BP_Banner_Android"
+    private const val PLACEMENT_REWARDED = "BP_Rewarded_Android"
     private const val TAG = "UnityAdsManager"
 
     // Derived, never hand-flipped: debug/sideloaded builds -> test ads, release builds -> real ads.
@@ -54,6 +55,12 @@ object UnityAdsManager {
     private const val FIRST_AD_LEVEL = 3
     private const val EVERY = 3
     private var wins = 0
+
+    // Every 3rd hint of one game is paid for with a rewarded ad.
+    private const val HINTS_PER_AD = 3
+    @Volatile
+    private var rewardedLoaded = false
+    private var rewardShowing = false
 
     @Volatile
     private var interstitialLoaded = false
@@ -83,6 +90,7 @@ object UnityAdsManager {
                 note("initialized (test mode=$TEST_MODE), loading $PLACEMENT_INTERSTITIAL")
                 initialized = true
                 loadInterstitial()
+                loadRewarded()
             }
 
             override fun onInitializationFailed(error: UnityAds.UnityAdsInitializationError, message: String) {
@@ -131,6 +139,77 @@ object UnityAdsManager {
                 ) {
                     interstitialLoaded = false
                     note("LOAD FAILED for $placementId: $error — $message")
+                }
+            }
+        )
+    }
+
+    fun hintNeedsAd(hintsGiven: Int): Boolean =
+        BuildConfig.ADS_ENABLED && (hintsGiven + 1) % HINTS_PER_AD == 0
+
+    private fun loadRewarded() {
+        UnityAds.load(
+            PLACEMENT_REWARDED,
+            object : IUnityAdsLoadListener {
+                override fun onUnityAdsAdLoaded(placementId: String) {
+                    rewardedLoaded = true
+                    note("ad loaded for $placementId")
+                }
+
+                override fun onUnityAdsFailedToLoad(
+                    placementId: String,
+                    error: UnityAds.UnityAdsLoadError,
+                    message: String
+                ) {
+                    rewardedLoaded = false
+                    note("LOAD FAILED for $placementId: $error — $message")
+                }
+            }
+        )
+    }
+
+    /**
+     * Runs [onHint], behind a rewarded ad when this is a paid hint. Skipping the ad gives no hint;
+     * no ad to show (offline, not loaded, show failure) gives it free.
+     */
+    fun forHint(activity: Activity, hintsGiven: Int, onHint: () -> Unit) {
+        if (rewardShowing) return
+        if (!hintNeedsAd(hintsGiven)) return onHint()
+        if (!rewardedLoaded) {
+            note("no rewarded ad ready. Last status: $lastStatus")
+            onHint()
+            // Only once init has finished; before that the SDK cannot load.
+            if (initialized) loadRewarded()
+            return
+        }
+        rewardedLoaded = false
+        rewardShowing = true
+        UnityAds.show(
+            activity,
+            PLACEMENT_REWARDED,
+            UnityAdsShowOptions(),
+            object : IUnityAdsShowListener {
+                override fun onUnityAdsShowStart(placementId: String) {}
+                override fun onUnityAdsShowClick(placementId: String) {}
+
+                override fun onUnityAdsShowComplete(
+                    placementId: String,
+                    state: UnityAds.UnityAdsShowCompletionState
+                ) {
+                    rewardShowing = false
+                    loadRewarded()
+                    if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) onHint()
+                }
+
+                override fun onUnityAdsShowFailure(
+                    placementId: String,
+                    error: UnityAds.UnityAdsShowError,
+                    message: String
+                ) {
+                    note("SHOW FAILED for $placementId: $error — $message")
+                    rewardShowing = false
+                    loadRewarded()
+                    onHint()
                 }
             }
         )
