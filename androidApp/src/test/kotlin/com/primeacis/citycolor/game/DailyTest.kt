@@ -18,12 +18,6 @@ class DailyTest {
     }
 
     @Test
-    fun `archive lists past days newest first and never today`() {
-        assertEquals(listOf(Daily.FIRST_DAY + 1, Daily.FIRST_DAY), Daily.archive(Daily.FIRST_DAY + 2))
-        assertTrue(Daily.archive(Daily.FIRST_DAY).isEmpty())
-    }
-
-    @Test
     fun `streak grows on consecutive days and resets after a gap`() {
         assertEquals(1, Daily.streakAfter(lastDone = 0, streak = 0, day = 100))
         assertEquals(4, Daily.streakAfter(lastDone = 99, streak = 3, day = 100))

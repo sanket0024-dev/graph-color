@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.primeacis.citycolor.BuildConfig
-import com.primeacis.citycolor.data.Premium
 import com.unity3d.ads.IUnityAdsInitializationListener
 import com.unity3d.ads.IUnityAdsLoadListener
 import com.unity3d.ads.IUnityAdsShowListener
@@ -79,7 +78,6 @@ object UnityAdsManager {
             Log.d(TAG, "ads disabled for this build")
             return
         }
-        if (Premium.active) return // subscribers get no ad SDK, as on iOS
         UnityAds.initialize(context, GAME_ID, TEST_MODE, object : IUnityAdsInitializationListener {
             override fun onInitializationComplete() {
                 note("initialized (test mode=$TEST_MODE), loading $PLACEMENT_INTERSTITIAL")
@@ -96,7 +94,7 @@ object UnityAdsManager {
     /** Keeps its 50 dp even before an ad arrives, so a late load never shifts buttons under a finger. */
     @Composable
     fun Banner(modifier: Modifier = Modifier) {
-        if (!BuildConfig.ADS_ENABLED || Premium.active) return
+        if (!BuildConfig.ADS_ENABLED) return
         val activity = LocalContext.current as? Activity ?: return
         Box(modifier = modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
             if (!initialized) return@Box
@@ -147,7 +145,7 @@ object UnityAdsManager {
 
     /** Shows the interstitial if ready; always calls [onDismissed] so the caller never blocks. */
     private fun showInterstitial(activity: Activity, onDismissed: () -> Unit) {
-        if (!BuildConfig.ADS_ENABLED || Premium.active) {
+        if (!BuildConfig.ADS_ENABLED) {
             onDismissed()
             return
         }

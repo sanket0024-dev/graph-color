@@ -32,7 +32,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.primeacis.citycolor.ads.UnityAdsManager
 import com.primeacis.citycolor.data.HighScoreManager
-import com.primeacis.citycolor.data.Premium
 import com.primeacis.citycolor.data.ThemeManager
 import com.primeacis.citycolor.game.Daily
 import com.primeacis.citycolor.game.Levels
@@ -40,9 +39,7 @@ import com.primeacis.citycolor.theme.CityColorTheme
 import com.primeacis.citycolor.theme.GameBackground
 import com.primeacis.citycolor.theme.LocalGameTheme
 import com.primeacis.citycolor.theme.themeByName
-import com.primeacis.citycolor.ui.ArchiveScreen
 import com.primeacis.citycolor.ui.GameScreen
-import com.primeacis.citycolor.ui.PremiumScreen
 import com.primeacis.citycolor.ui.HomeScreen
 import com.primeacis.citycolor.ui.LevelSelectScreen
 import com.primeacis.citycolor.ui.SettingsScreen
@@ -58,8 +55,6 @@ private object Routes {
     fun game(levelId: Int) = "game/$levelId"
     const val DAILY = "daily/{day}"
     fun daily(day: Int) = "daily/$day"
-    const val ARCHIVE = "archive"
-    const val PREMIUM = "premium"
 }
 
 class MainActivity : ComponentActivity() {
@@ -67,7 +62,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         HighScoreManager.init(this)
-        Premium.init(this)
         ThemeManager.init(this)
         UnityAdsManager.init(this)
         SoundManager.isSoundEnabled = ThemeManager.getSoundEnabled()
@@ -136,11 +130,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        Premium.refresh() // picks up renewals, cancellations and purchases made outside the app
-    }
-
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideNavigationBar()
@@ -187,8 +176,6 @@ private fun CityColorNavHost(
             HomeScreen(
                 onPlay = { navController.navigate(Routes.LEVEL_SELECT) },
                 onDaily = { navController.navigate(Routes.daily(Daily.today())) },
-                onArchive = { navController.navigate(Routes.ARCHIVE) },
-                onPremium = { navController.navigate(Routes.PREMIUM) },
                 onSettings = { navController.navigate(Routes.SETTINGS) }
             )
         }
@@ -224,15 +211,6 @@ private fun CityColorNavHost(
                 onHome = { navController.popBackStack(Routes.HOME, inclusive = false) },
                 onNextLevel = null
             )
-        }
-        composable(Routes.ARCHIVE) {
-            ArchiveScreen(
-                onDay = { day -> navController.navigate(Routes.daily(day)) },
-                onBack = { navController.popBackStack() }
-            )
-        }
-        composable(Routes.PREMIUM) {
-            PremiumScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(

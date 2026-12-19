@@ -24,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.primeacis.citycolor.data.HighScoreManager
-import com.primeacis.citycolor.data.Premium
 import com.primeacis.citycolor.game.Daily
 import com.primeacis.citycolor.theme.GameTheme
 import com.primeacis.citycolor.theme.LocalGameTheme
@@ -44,8 +42,6 @@ import com.primeacis.citycolor.theme.LocalGameTheme
 fun HomeScreen(
     onPlay: () -> Unit,
     onDaily: () -> Unit,
-    onArchive: () -> Unit,
-    onPremium: () -> Unit,
     onSettings: () -> Unit
 ) {
     val theme = LocalGameTheme.current
@@ -118,15 +114,6 @@ fun HomeScreen(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                TextButton(onClick = if (Premium.active) onArchive else onPremium) {
-                    Text(if (Premium.active) "Archive" else "Archive 🔒", color = theme.textSecondary)
-                }
-                TextButton(onClick = onPremium) {
-                    Text(if (Premium.active) "Premium ✓" else "Remove ads", color = theme.textSecondary)
-                }
             }
         }
 
