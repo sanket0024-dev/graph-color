@@ -55,7 +55,7 @@ Check items off as they're completed. Last updated: 2026-12-03 (UI/UX + game-fee
 
 ## Current features (updated 2026-12-20)
 
-Version: 1.4.1 (versionCode 7). Released on Google Play with all the features below. Where older sections below disagree, this one is current.
+Version: 1.4.2 (versionCode 8). Released on Google Play with all the features below. Where older sections below disagree, this one is current.
 
 - [x] Daily Puzzle: one Expert-size map (37–54 districts) per day, with a streak
 - [x] Banner ad at the bottom of the screen (`BP_Banner_Android`)
