@@ -53,6 +53,16 @@ Check items off as they're completed. Last updated: 2026-12-03 (UI/UX + game-fee
 
 ---
 
+## Current features (updated 2026-12-20)
+
+Version: 1.4.1 (versionCode 7), released. Where older sections below disagree, this one is current.
+
+- [x] Daily Puzzle: one Expert-size map (37–54 districts) per day, with a streak
+- [x] Banner ad at the bottom of the screen (`BP_Banner_Android`)
+- [x] Interstitial ad (`BP_Interstitial_Android`): after every 3rd solved level left via Next or Home, starting after level 3
+- [x] Rewarded ad (`BP_Rewarded_Android`): on every 3rd hint in a game; free if no ad is available
+- [ ] Confirm each ad plays on a real device
+
 ## 1. Research & setup — ✅ done
 
 - [x] Reviewed `~/Code/Ideas/puzzle-game-ideas.md` — source idea was only a one-line entry ("Map Coloring | Graph coloring | Niche," NP-Hard/Constraint category), no prior detailed rules existed
