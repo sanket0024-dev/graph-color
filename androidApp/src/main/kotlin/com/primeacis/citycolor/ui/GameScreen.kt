@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -131,6 +132,7 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
     var boardSizePx by remember { mutableIntStateOf(0) }
     // Kept through Reset and Play Again, so restarting does not buy more free hints.
     var hintsGiven by remember(level) { mutableIntStateOf(0) }
+    var offerAd by remember(level) { mutableStateOf(false) }
 
     LaunchedEffect(startTimeMillis, won) {
         while (!won) {
@@ -208,9 +210,14 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
 
     fun handleHint() {
         if (won) return
-        if (activity == null) return giveHint()
+        if (activity != null && UnityAdsManager.hintNeedsAd(hintsGiven)) offerAd = true else giveHint()
+    }
+
+    fun watchAdForHint() {
+        offerAd = false
+        val host = activity ?: return
         val askedAt = System.currentTimeMillis()
-        UnityAdsManager.forHint(activity, hintsGiven) {
+        UnityAdsManager.showRewarded(host) {
             // Time spent watching the ad does not count against the player.
             startTimeMillis += System.currentTimeMillis() - askedAt
             giveHint()
@@ -360,9 +367,22 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
             ActionButton("Undo", painterResource(R.drawable.ic_undo), canUndo, theme, Modifier.weight(1f)) { handleUndo() }
             ActionButton("Reset", rememberVectorPainter(Icons.Filled.Refresh), !won, theme, Modifier.weight(1f)) { resetRound() }
             ActionButton("Check", rememberVectorPainter(Icons.Filled.Warning), !won, theme, Modifier.weight(1f)) { handleCheckConflicts() }
-            ActionButton(if (UnityAdsManager.hintNeedsAd(hintsGiven)) "Hint (Ad)" else "Hint", painterResource(R.drawable.ic_hint), !won, theme, Modifier.weight(1f)) { handleHint() }
+            ActionButton("Hint", painterResource(R.drawable.ic_hint), !won, theme, Modifier.weight(1f)) { handleHint() }
         }
 
+        }
+
+        if (offerAd) {
+            AlertDialog(
+                onDismissRequest = { offerAd = false },
+                containerColor = theme.surface,
+                title = { Text("Get a hint", color = theme.textPrimary) },
+                text = { Text("Watch a short ad to get this hint.", color = theme.textSecondary, fontSize = 14.sp) },
+                confirmButton = { TextButton(onClick = { watchAdForHint() }) { Text("Watch ad", color = theme.accent) } },
+                dismissButton = {
+                    TextButton(onClick = { offerAd = false }) { Text("No thanks", color = theme.textSecondary) }
+                }
+            )
         }
 
         AnimatedVisibility(

@@ -144,8 +144,14 @@ object UnityAdsManager {
         )
     }
 
-    fun hintNeedsAd(hintsGiven: Int): Boolean =
-        BuildConfig.ADS_ENABLED && (hintsGiven + 1) % HINTS_PER_AD == 0
+    /** True when the next hint is every third one and an ad is ready. No ad ready means the hint is free. */
+    fun hintNeedsAd(hintsGiven: Int): Boolean {
+        if (!BuildConfig.ADS_ENABLED || (hintsGiven + 1) % HINTS_PER_AD != 0) return false
+        // Only once init has finished; before that the SDK cannot load.
+        if (!rewardedLoaded && initialized) loadRewarded()
+        if (!rewardedLoaded) note("no rewarded ad ready. Last status: $lastStatus")
+        return rewardedLoaded
+    }
 
     private fun loadRewarded() {
         UnityAds.load(
@@ -168,20 +174,9 @@ object UnityAdsManager {
         )
     }
 
-    /**
-     * Runs [onHint], behind a rewarded ad when this is a paid hint. Skipping the ad gives no hint;
-     * no ad to show (offline, not loaded, show failure) gives it free.
-     */
-    fun forHint(activity: Activity, hintsGiven: Int, onHint: () -> Unit) {
+    /** [onEarned] runs unless the player skips the ad; a broken ad still earns the hint. */
+    fun showRewarded(activity: Activity, onEarned: () -> Unit) {
         if (rewardShowing) return
-        if (!hintNeedsAd(hintsGiven)) return onHint()
-        if (!rewardedLoaded) {
-            note("no rewarded ad ready. Last status: $lastStatus")
-            onHint()
-            // Only once init has finished; before that the SDK cannot load.
-            if (initialized) loadRewarded()
-            return
-        }
         rewardedLoaded = false
         rewardShowing = true
         UnityAds.show(
@@ -198,7 +193,7 @@ object UnityAdsManager {
                 ) {
                     rewardShowing = false
                     loadRewarded()
-                    if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) onHint()
+                    if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) onEarned()
                 }
 
                 override fun onUnityAdsShowFailure(
@@ -209,7 +204,7 @@ object UnityAdsManager {
                     note("SHOW FAILED for $placementId: $error — $message")
                     rewardShowing = false
                     loadRewarded()
-                    onHint()
+                    onEarned()
                 }
             }
         )

@@ -184,6 +184,6 @@ Originally written assuming City Color would ship v1 without ads and add them in
 
 ## Rewarded ad for hints (2026-12-18)
 
-Every 3rd hint of one game (count survives Reset/Play Again) plays `BP_Rewarded_Android` first, and the button reads "Hint (Ad)".
+Every 3rd hint of one game (count survives Reset/Play Again) plays `BP_Rewarded_Android`, after a "Watch ad / No thanks" dialog (as in Pipe Rush).
 Skipping gives no hint; if no ad can be shown the hint is free. Ad time is not added to the solve time.
 Not yet tried on a device.
