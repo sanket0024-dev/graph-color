@@ -76,6 +76,7 @@ import com.primeacis.citycolor.R
 import com.primeacis.citycolor.ads.UnityAdsManager
 import com.primeacis.citycolor.data.Haptic
 import com.primeacis.citycolor.data.HighScoreManager
+import com.primeacis.citycolor.data.RatingPrompt
 import com.primeacis.citycolor.data.ThemeManager
 import com.primeacis.citycolor.data.haptic
 import com.primeacis.citycolor.game.ChromaticSolver
@@ -138,6 +139,14 @@ fun GameScreen(level: Level, onHome: () -> Unit, onNextLevel: (() -> Unit)?) {
         while (!won) {
             elapsedMillis = System.currentTimeMillis() - startTimeMillis
             delay(200)
+        }
+    }
+
+    // Rating request on about half the levels, once the win overlay has settled.
+    LaunchedEffect(won) {
+        if (won && activity != null && RatingPrompt.due(level.id)) {
+            delay(1500)
+            RatingPrompt.ask(activity)
         }
     }
 

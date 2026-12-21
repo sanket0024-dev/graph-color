@@ -20,6 +20,12 @@ object HighScoreManager {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
+    fun ratingAsks(): Int = prefs.getInt("rating_asks", 0)
+
+    fun countRatingAsk() {
+        prefs.edit().putInt("rating_asks", ratingAsks() + 1).apply()
+    }
+
     fun bestMoves(scoreKey: String): Int? {
         val value = prefs.getInt(movesKey(scoreKey), -1)
         return if (value == -1) null else value

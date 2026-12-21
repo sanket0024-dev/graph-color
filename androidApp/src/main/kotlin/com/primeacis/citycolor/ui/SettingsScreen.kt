@@ -119,6 +119,12 @@ fun SettingsScreen(
         ) {
             Text("Privacy Policy", color = theme.accent, fontSize = 16.sp)
         }
+        TextButton(
+            onClick = { runCatching { uriHandler.openUri("https://play.google.com/store/apps/developer?id=Primeacis") } },
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) {
+            Text("More from Primeacis", color = theme.accent, fontSize = 16.sp)
+        }
     }
 }
 
